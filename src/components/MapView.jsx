@@ -1,8 +1,35 @@
-import { MapContainer, TileLayer, Marker, Popup, GeoJSON, CircleMarker, Tooltip } from "react-leaflet";
+import { MapContainer, TileLayer, Marker, Popup, GeoJSON, CircleMarker, Tooltip, Pane } from "react-leaflet";
 import { useEffect, useState } from "react";
 import L from "leaflet";
 import { kurdishCities } from "../data/kurdishCities";
-import kurdistanBorder from "../data/KurdistanBorder.json";
+import kurdistanRegions from "../data/kurdistanRegions.json";
+
+// The four parts of Kurdistan, each with its own color
+const REGION_STYLES = {
+  bakur: { color: "#c62828", label: [38.75, 40.5] },
+  basur: { color: "#2e7d32", label: [36.5, 43.75] },
+  rojhilat: { color: "#e0a100", label: [33.85, 47.95] },
+  rojava: { color: "#6a3fb5", label: [36.72, 39.6] },
+};
+
+const regionById = Object.fromEntries(
+  kurdistanRegions.regions.features.map((f) => [f.properties.id, f.properties])
+);
+
+// Map a city's region name (e.g. "Başûr") to its region color
+const regionColorByName = Object.fromEntries(
+  kurdistanRegions.regions.features.map((f) => [f.properties.name, REGION_STYLES[f.properties.id].color])
+);
+
+const regionLabelIcon = (props, color) =>
+  new L.DivIcon({
+    className: "region-label",
+    html: `<div style="--region-color:${color}"><span class="region-name">${props.name}</span><span class="region-sub">${props.english}</span></div>`,
+    iconSize: [140, 40],
+    iconAnchor: [70, 20],
+  });
+
+const outlineBounds = L.geoJSON(kurdistanRegions.outline).getBounds();
 
 // Fix Leaflet default icon URLs
 delete L.Icon.Default.prototype._getIconUrl;
@@ -28,37 +55,49 @@ export default function MapView() {
 
   // Fetch weather for all cities
   useEffect(() => {
-    const key = import.meta.env.VITE_OPENWEATHER_KEY;
-    console.log("Using OpenWeather key:", key);
-    if (!key) {
-      console.warn("VITE_OPENWEATHER_KEY missing. Weather will not load.");
-      setLoading(false);
-      return;
-    }
-
+    // Weather comes from our own server function (api/weather.js),
+    // which holds the OpenWeather key so it never reaches the browser.
     const fetchWeather = async () => {
-      const data = {};
-      await Promise.all(
-        kurdishCities.map(async (city) => {
-          try {
-            const res = await fetch(
-              `https://api.openweathermap.org/data/2.5/weather?lat=${city.lat}&lon=${city.lon}&units=${unit}&appid=${key}`
-            );
-            const json = await res.json();
-            if (res.ok) data[city.id] = json;
-          } catch (err) {
-            console.error(`Weather fetch error for ${city.name}:`, err);
-          }
-        })
-      );
-      setWeatherData(data);
+      try {
+        const res = await fetch(`/api/weather?units=${unit}`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        setWeatherData(await res.json());
+      } catch (err) {
+        console.error("Weather fetch error:", err);
+      }
       setLoading(false);
     };
 
     fetchWeather();
   }, [unit]);
 
-  const borderStyle = { color: "red", weight: 2, fillOpacity: 0.1 };
+  const regionStyle = (feature) => ({
+    color: REGION_STYLES[feature.properties.id].color,
+    weight: 0,
+    fillColor: REGION_STYLES[feature.properties.id].color,
+    fillOpacity: 0.2,
+  });
+
+  const provinceStyle = (feature) => ({
+    color: REGION_STYLES[feature.properties.region].color,
+    weight: 1,
+    opacity: 0.7,
+    dashArray: "4 4",
+    fillColor: REGION_STYLES[feature.properties.region].color,
+    fillOpacity: 0,
+  });
+
+  const onEachProvince = (feature, layer) => {
+    const region = regionById[feature.properties.region];
+    layer.bindTooltip(
+      `<strong>${feature.properties.name}</strong><br/>${region.name} · ${region.english}<br/><span style="color:#666">${feature.properties.country}</span>`,
+      { sticky: true, direction: "top", offset: [0, -8] }
+    );
+    layer.on({
+      mouseover: (e) => e.target.setStyle({ fillOpacity: 0.25, weight: 2, dashArray: null, opacity: 1 }),
+      mouseout: (e) => e.target.setStyle(provinceStyle(feature)),
+    });
+  };
 
   // Map temperature to a 20-step HSL gradient (blue → red)
   const getTempColor = (temp) => {
@@ -128,20 +167,69 @@ export default function MapView() {
         </button>
       </div>
 
-      <MapContainer center={[36.5, 43]} zoom={6} style={{ height: "100%", width: "100%" }}>
-        {/* Satellite imagery */}
+      {/* Legend */}
+      <div className="map-legend">
+        <div className="legend-title">Parts of Kurdistan</div>
+        {kurdistanRegions.regions.features.map((f) => (
+          <div key={f.properties.id} className="legend-row">
+            <span className="legend-swatch" style={{ background: REGION_STYLES[f.properties.id].color }} />
+            <span>
+              <strong>{f.properties.name}</strong> · {f.properties.country}
+            </span>
+          </div>
+        ))}
+        <div className="legend-title" style={{ marginTop: 8 }}>Temperature</div>
+        <div className="legend-temp" />
+        <div className="legend-temp-labels">
+          <span>{unit === "metric" ? "-10°C" : "14°F"}</span>
+          <span>{unit === "metric" ? "40°C" : "104°F"}</span>
+        </div>
+      </div>
+
+      <MapContainer bounds={outlineBounds} boundsOptions={{ padding: [20, 20] }} zoomSnap={0.5} style={{ height: "100%", width: "100%" }}>
+        {/* Street map base */}
         <TileLayer
-          attribution='Tiles &copy; Esri'
-          url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
-        />
-        {/* Labels overlay */}
-        <TileLayer
-          attribution='Labels &copy; Esri'
-          url="https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}"
+          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+          url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
 
-        {/* Kurdistan border */}
-        <GeoJSON data={kurdistanBorder} style={borderStyle} />
+        {/* Fade everything outside Kurdistan */}
+        <GeoJSON
+          data={kurdistanRegions.mask}
+          style={{ stroke: false, fillColor: "#f4f1ea", fillOpacity: 0.55 }}
+          interactive={false}
+        />
+
+        {/* The four parts of Kurdistan */}
+        <GeoJSON data={kurdistanRegions.regions} style={regionStyle} interactive={false} />
+
+        {/* Provinces inside Kurdistan (hover for names) */}
+        <GeoJSON data={kurdistanRegions.provinces} style={provinceStyle} onEachFeature={onEachProvince} />
+
+        {/* Kurdistan outer border: white halo + bold red line */}
+        <GeoJSON
+          data={kurdistanRegions.outline}
+          style={{ color: "#fff", weight: 7, opacity: 0.9, fill: false }}
+          interactive={false}
+        />
+        <GeoJSON
+          data={kurdistanRegions.outline}
+          style={{ color: "#b71c1c", weight: 3, fill: false }}
+          interactive={false}
+        />
+
+        {/* Region name labels sit above the colored regions, below city markers */}
+        <Pane name="labels" style={{ zIndex: 450, pointerEvents: "none" }}>
+          {kurdistanRegions.regions.features.map((f) => (
+            <Marker
+              key={f.properties.id}
+              position={REGION_STYLES[f.properties.id].label}
+              icon={regionLabelIcon(f.properties, REGION_STYLES[f.properties.id].color)}
+              interactive={false}
+              pane="labels"
+            />
+          ))}
+        </Pane>
 
         {/* Weather markers */}
         {kurdishCities.map((city) => {
@@ -179,7 +267,8 @@ export default function MapView() {
               <Popup>
                 <strong>{city.name}</strong>
                 <br />
-                Region: {city.region}
+                Region:{" "}
+                <span style={{ color: regionColorByName[city.region], fontWeight: 600 }}>{city.region}</span>
                 <br />
                 Country: {city.country}
                 <br />
