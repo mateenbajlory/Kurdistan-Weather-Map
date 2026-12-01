@@ -40,8 +40,8 @@ body {
 /* Title */
 .map-title {
   margin: 0;
-  font-family: "Rubik", system-ui, sans-serif;
-  font-weight: 800;
+  font-family: "Familjen Grotesk", system-ui, sans-serif;
+  font-weight: 700;
   font-size: 26px;
   letter-spacing: 0.02em;
   color: #2b2b2b;
@@ -50,7 +50,7 @@ body {
 /* Region key (left side) */
 .region-key {
   position: absolute;
-  top: 80px;
+  bottom: 24px;
   left: 10px;
   z-index: 1000;
   display: flex;
@@ -62,7 +62,7 @@ body {
   padding: 10px;
   border-radius: 10px;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
-  font-family: "Rubik", system-ui, sans-serif;
+  font-family: "Familjen Grotesk", system-ui, sans-serif;
   font-size: 13px;
   color: #333;
 }
@@ -121,20 +121,10 @@ body {
 }
 
 /* Map legend */
-.map-legend {
-  position: absolute;
-  bottom: 24px;
-  left: 10px;
-  z-index: 1000;
-  background: rgba(255, 255, 255, 0.92);
-  padding: 10px 12px;
-  border-radius: 8px;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
-  font-size: 13px;
-  font-family: "Rubik", system-ui, sans-serif;
-  color: #333;
-  width: 210px;
-  box-sizing: border-box;
+.legend-temp-title {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid #e4e4e4;
 }
 .legend-title {
   font-weight: 700;
@@ -190,7 +180,7 @@ body {
   background: rgba(255, 255, 255, 0.97);
   border-radius: 14px;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
-  font-family: "Rubik", system-ui, sans-serif;
+  font-family: "Familjen Grotesk", system-ui, sans-serif;
   color: #2b2b2b;
   animation: city-bar-in 0.2s ease-out;
 }
@@ -227,7 +217,7 @@ body {
   align-items: center;
   gap: 8px;
   font-size: 22px;
-  font-weight: 800;
+  font-weight: 700;
 }
 .city-bar-badge {
   font-size: 11px;
@@ -250,7 +240,7 @@ body {
 }
 .city-bar-temp-value {
   font-size: 32px;
-  font-weight: 800;
+  font-weight: 700;
   line-height: 1;
 }
 .city-bar-condition {

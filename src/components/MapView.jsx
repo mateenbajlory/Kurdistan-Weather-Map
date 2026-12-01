@@ -203,7 +203,7 @@ export default function MapView() {
         </button>
       </div>
 
-      {/* Region key: click a name to zoom to that part of Kurdistan */}
+      {/* Key: click a region name to zoom to it; temperature scale below */}
       <div className="region-key">
         <div className="legend-title">Parts of Kurdistan</div>
         {kurdistanRegions.regions.features.map((f) => {
@@ -231,11 +231,9 @@ export default function MapView() {
         >
           Show all of Kurdistan
         </button>
-      </div>
 
-      {/* Temperature scale */}
-      <div className="map-legend">
-        <div className="legend-title">Temperature</div>
+        {/* Temperature scale */}
+        <div className="legend-title legend-temp-title">Temperature</div>
         <div className="legend-temp" />
         <div className="legend-temp-labels">
           <span>{unit === "metric" ? "-10°C" : "14°F"}</span>
