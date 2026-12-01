@@ -1,15 +1,24 @@
-import { MapContainer, TileLayer, Marker, Popup, GeoJSON, CircleMarker, Tooltip, Pane } from "react-leaflet";
+import { MapContainer, TileLayer, Marker, GeoJSON, CircleMarker, Tooltip, ZoomControl, useMapEvents } from "react-leaflet";
 import { useEffect, useState } from "react";
 import L from "leaflet";
 import { kurdishCities } from "../data/kurdishCities";
 import kurdistanRegions from "../data/kurdistanRegions.json";
+import CityWeatherBar from "./CityWeatherBar";
+
+const isCapital = (city) => city.name.toLowerCase().includes("diyarbakır");
+
+// Clicking empty map space closes the city details bar
+function MapClickHandler({ onClick }) {
+  useMapEvents({ click: onClick });
+  return null;
+}
 
 // The four parts of Kurdistan, each with its own color
 const REGION_STYLES = {
-  bakur: { color: "#c62828", label: [38.75, 40.5] },
-  basur: { color: "#2e7d32", label: [36.5, 43.75] },
-  rojhilat: { color: "#e0a100", label: [33.85, 47.95] },
-  rojava: { color: "#6a3fb5", label: [36.72, 39.6] },
+  bakur: { color: "#c62828" },
+  basur: { color: "#2e7d32" },
+  rojhilat: { color: "#e0a100" },
+  rojava: { color: "#6a3fb5" },
 };
 
 const regionById = Object.fromEntries(
@@ -21,15 +30,15 @@ const regionColorByName = Object.fromEntries(
   kurdistanRegions.regions.features.map((f) => [f.properties.name, REGION_STYLES[f.properties.id].color])
 );
 
-const regionLabelIcon = (props, color) =>
-  new L.DivIcon({
-    className: "region-label",
-    html: `<div style="--region-color:${color}"><span class="region-name">${props.name}</span><span class="region-sub">${props.english}</span></div>`,
-    iconSize: [140, 40],
-    iconAnchor: [70, 20],
-  });
-
 const outlineBounds = L.geoJSON(kurdistanRegions.outline).getBounds();
+
+// Bounding box of each region, used to zoom to it from the key
+const regionBounds = Object.fromEntries(
+  kurdistanRegions.regions.features.map((f) => [f.properties.id, L.geoJSON(f).getBounds()])
+);
+
+// Users can't pan far away from Kurdistan
+const panLimit = outlineBounds.pad(0.6);
 
 // Fix Leaflet default icon URLs
 delete L.Icon.Default.prototype._getIconUrl;
@@ -52,6 +61,32 @@ export default function MapView() {
   const [weatherData, setWeatherData] = useState({});
   const [unit, setUnit] = useState("metric"); // °C or °F
   const [loading, setLoading] = useState(true);
+  const [map, setMap] = useState(null);
+  const [activeRegion, setActiveRegion] = useState(null); // region id, or null for all
+  const [selectedCityId, setSelectedCityId] = useState(null);
+  const selectedCity = kurdishCities.find((c) => c.id === selectedCityId);
+
+  // Escape closes the city details bar
+  useEffect(() => {
+    const onKey = (e) => e.key === "Escape" && setSelectedCityId(null);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  // Don't allow zooming out further than "all of Kurdistan fits on screen".
+  // Recalculated when the window is resized.
+  useEffect(() => {
+    if (!map) return;
+    const updateMinZoom = () => map.setMinZoom(map.getBoundsZoom(outlineBounds.pad(0.1)));
+    updateMinZoom();
+    map.on("resize", updateMinZoom);
+    return () => map.off("resize", updateMinZoom);
+  }, [map]);
+
+  const zoomToRegion = (id) => {
+    setActiveRegion(id);
+    map?.flyToBounds(id ? regionBounds[id] : outlineBounds, { padding: [40, 40], duration: 1 });
+  };
 
   // Fetch weather for all cities
   useEffect(() => {
@@ -75,7 +110,8 @@ export default function MapView() {
     color: REGION_STYLES[feature.properties.id].color,
     weight: 0,
     fillColor: REGION_STYLES[feature.properties.id].color,
-    fillOpacity: 0.2,
+    // When a region is selected it stands out and the others fade
+    fillOpacity: activeRegion == null ? 0.2 : feature.properties.id === activeRegion ? 0.35 : 0.08,
   });
 
   const provinceStyle = (feature) => ({
@@ -141,7 +177,7 @@ export default function MapView() {
           alt="Kurdish flag"
           style={{ width: 40, marginRight: 10 }}
         />
-        <h2 style={{ margin: 0, fontFamily: "Arial, sans-serif", color: "#333" }}>
+        <h2 className="map-title">
           Kurdistan Weather Map
         </h2>
         <img
@@ -167,18 +203,39 @@ export default function MapView() {
         </button>
       </div>
 
-      {/* Legend */}
-      <div className="map-legend">
+      {/* Region key: click a name to zoom to that part of Kurdistan */}
+      <div className="region-key">
         <div className="legend-title">Parts of Kurdistan</div>
-        {kurdistanRegions.regions.features.map((f) => (
-          <div key={f.properties.id} className="legend-row">
-            <span className="legend-swatch" style={{ background: REGION_STYLES[f.properties.id].color }} />
-            <span>
-              <strong>{f.properties.name}</strong> · {f.properties.country}
-            </span>
-          </div>
-        ))}
-        <div className="legend-title" style={{ marginTop: 8 }}>Temperature</div>
+        {kurdistanRegions.regions.features.map((f) => {
+          const { id, name, english, country } = f.properties;
+          return (
+            <button
+              key={id}
+              className={`region-key-item${activeRegion === id ? " active" : ""}`}
+              style={{ "--region-color": REGION_STYLES[id].color }}
+              onClick={() => zoomToRegion(id)}
+            >
+              <span className="legend-swatch" />
+              <span className="region-key-text">
+                <strong>{name}</strong>
+                <small>
+                  {english} · {country}
+                </small>
+              </span>
+            </button>
+          );
+        })}
+        <button
+          className={`region-key-item region-key-all${activeRegion == null ? " active" : ""}`}
+          onClick={() => zoomToRegion(null)}
+        >
+          Show all of Kurdistan
+        </button>
+      </div>
+
+      {/* Temperature scale */}
+      <div className="map-legend">
+        <div className="legend-title">Temperature</div>
         <div className="legend-temp" />
         <div className="legend-temp-labels">
           <span>{unit === "metric" ? "-10°C" : "14°F"}</span>
@@ -186,7 +243,18 @@ export default function MapView() {
         </div>
       </div>
 
-      <MapContainer bounds={outlineBounds} boundsOptions={{ padding: [20, 20] }} zoomSnap={0.5} style={{ height: "100%", width: "100%" }}>
+      <MapContainer
+        ref={setMap}
+        bounds={outlineBounds}
+        boundsOptions={{ padding: [20, 20] }}
+        zoomSnap={0.5}
+        maxBounds={panLimit}
+        maxBoundsViscosity={1.0}
+        zoomControl={false}
+        style={{ height: "100%", width: "100%" }}
+      >
+        <ZoomControl position="bottomright" />
+
         {/* Street map base */}
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
@@ -218,35 +286,18 @@ export default function MapView() {
           interactive={false}
         />
 
-        {/* Region name labels sit above the colored regions, below city markers */}
-        <Pane name="labels" style={{ zIndex: 450, pointerEvents: "none" }}>
-          {kurdistanRegions.regions.features.map((f) => (
-            <Marker
-              key={f.properties.id}
-              position={REGION_STYLES[f.properties.id].label}
-              icon={regionLabelIcon(f.properties, REGION_STYLES[f.properties.id].color)}
-              interactive={false}
-              pane="labels"
-            />
-          ))}
-        </Pane>
+        <MapClickHandler onClick={() => setSelectedCityId(null)} />
 
-        {/* Weather markers */}
+        {/* Weather markers: click one to show its details in the bottom bar */}
         {kurdishCities.map((city) => {
-          const weather = weatherData[city.id];
-          const temp = weather?.main?.temp ?? null;
+          const temp = weatherData[city.id]?.main?.temp ?? null;
+          const selected = city.id === selectedCityId;
+          const select = { click: () => setSelectedCityId(city.id) };
 
           // Star for Diyarbakır
-          if (city.name.toLowerCase().includes("diyarbakır")) {
+          if (isCapital(city)) {
             return (
-              <Marker key={`${city.id}-${temp}`} position={[city.lat, city.lon]} icon={starIcon}>
-                <Popup>
-                  <strong>{city.name} (Capital)</strong>
-                  <br />
-                  Temp: {temp ?? "N/A"}°{unit === "metric" ? "C" : "F"}
-                  <br />
-                  Condition: {weather?.weather?.[0]?.description ?? "N/A"}
-                </Popup>
+              <Marker key={city.id} position={[city.lat, city.lon]} icon={starIcon} eventHandlers={select}>
                 <Tooltip direction="top" offset={[0, -10]} opacity={0.9}>
                   {city.name}
                 </Tooltip>
@@ -258,24 +309,14 @@ export default function MapView() {
             <CircleMarker
               key={`${city.id}-${temp}`} // re-render when temp changes
               center={[city.lat, city.lon]}
-              radius={getMarkerRadius(city)}
+              radius={getMarkerRadius(city) + (selected ? 2 : 0)}
               fillColor={getTempColor(temp)}
-              color="black"
-              weight={1}
+              color={selected ? "#111" : "black"}
+              weight={selected ? 3 : 1}
               fillOpacity={0.9}
+              bubblingMouseEvents={false}
+              eventHandlers={select}
             >
-              <Popup>
-                <strong>{city.name}</strong>
-                <br />
-                Region:{" "}
-                <span style={{ color: regionColorByName[city.region], fontWeight: 600 }}>{city.region}</span>
-                <br />
-                Country: {city.country}
-                <br />
-                Temp: {temp ?? "N/A"}°{unit === "metric" ? "C" : "F"}
-                <br />
-                Condition: {weather?.weather?.[0]?.description ?? "N/A"}
-              </Popup>
               <Tooltip direction="top" offset={[0, -10]} opacity={0.9}>
                 {city.name}
               </Tooltip>
@@ -283,6 +324,17 @@ export default function MapView() {
           );
         })}
       </MapContainer>
+
+      {selectedCity && (
+        <CityWeatherBar
+          city={selectedCity}
+          weather={weatherData[selectedCity.id]}
+          unit={unit}
+          regionColor={regionColorByName[selectedCity.region]}
+          isCapital={isCapital(selectedCity)}
+          onClose={() => setSelectedCityId(null)}
+        />
+      )}
     </div>
   );
 }

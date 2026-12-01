@@ -37,27 +37,87 @@ body {
   height: 100%;
 }
 
-/* Region name labels on the map */
-.region-label div {
+/* Title */
+.map-title {
+  margin: 0;
+  font-family: "Rubik", system-ui, sans-serif;
+  font-weight: 800;
+  font-size: 26px;
+  letter-spacing: 0.02em;
+  color: #2b2b2b;
+}
+
+/* Region key (left side) */
+.region-key {
+  position: absolute;
+  top: 80px;
+  left: 10px;
+  z-index: 1000;
   display: flex;
   flex-direction: column;
+  gap: 4px;
+  width: 210px;
+  box-sizing: border-box;
+  background: rgba(255, 255, 255, 0.94);
+  padding: 10px;
+  border-radius: 10px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+  font-family: "Rubik", system-ui, sans-serif;
+  font-size: 13px;
+  color: #333;
+}
+.region-key-item {
+  display: flex;
   align-items: center;
-  line-height: 1.1;
-  text-align: center;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+.region-key-item:hover {
+  background: color-mix(in srgb, var(--region-color, #888) 12%, transparent);
+}
+.region-key-item.active {
+  border-color: var(--region-color, #888);
+  background: color-mix(in srgb, var(--region-color, #888) 16%, transparent);
+}
+.region-key-item .legend-swatch {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  background: var(--region-color);
+}
+.region-key-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+.region-key-text strong {
+  font-size: 15px;
+  font-weight: 700;
   color: var(--region-color);
-  text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 6px #fff;
-  white-space: nowrap;
 }
-.region-label .region-name {
-  font-size: 20px;
-  font-weight: 800;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-}
-.region-label .region-sub {
+.region-key-text small {
   font-size: 11px;
-  font-weight: 600;
-  color: #444;
+  color: #666;
+}
+.region-key-all {
+  justify-content: center;
+  margin-top: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #555;
+  background: #f1f1f1;
+}
+.region-key-all.active {
+  border-color: #999;
 }
 
 /* Map legend */
@@ -71,8 +131,10 @@ body {
   border-radius: 8px;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
   font-size: 13px;
+  font-family: "Rubik", system-ui, sans-serif;
   color: #333;
-  min-width: 170px;
+  width: 210px;
+  box-sizing: border-box;
 }
 .legend-title {
   font-weight: 700;
@@ -100,4 +162,134 @@ body {
   justify-content: space-between;
   font-size: 11px;
   color: #555;
+}
+
+/* Hide the black focus box browsers draw around map shapes when clicked */
+.leaflet-container path.leaflet-interactive:focus,
+.leaflet-container .leaflet-marker-icon:focus {
+  outline: none;
+}
+/* Mouse clicks on the key don't show an outline; keyboard focus still does */
+.region-key-item:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* City weather details bar (bottom) */
+.city-bar {
+  position: absolute;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1100;
+  width: min(760px, calc(100% - 20px));
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 18px;
+  background: rgba(255, 255, 255, 0.97);
+  border-radius: 14px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+  font-family: "Rubik", system-ui, sans-serif;
+  color: #2b2b2b;
+  animation: city-bar-in 0.2s ease-out;
+}
+@keyframes city-bar-in {
+  from { opacity: 0; transform: translate(-50%, 12px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+.city-bar-close {
+  position: absolute;
+  top: 6px;
+  right: 10px;
+  border: none;
+  background: none;
+  font-size: 24px;
+  line-height: 1;
+  color: #888;
+  cursor: pointer;
+}
+.city-bar-close:hover { color: #222; }
+.city-bar-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-right: 24px;
+}
+.city-bar-icon {
+  width: 64px;
+  height: 64px;
+  margin: -8px -4px;
+  flex-shrink: 0;
+}
+.city-bar-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 22px;
+  font-weight: 800;
+}
+.city-bar-badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #f5c518;
+  color: #3a2f00;
+}
+.city-bar-place {
+  font-size: 13px;
+  color: #666;
+}
+.city-bar-temp {
+  margin-left: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  text-align: right;
+}
+.city-bar-temp-value {
+  font-size: 32px;
+  font-weight: 800;
+  line-height: 1;
+}
+.city-bar-condition {
+  font-size: 14px;
+  font-weight: 500;
+  text-transform: capitalize;
+}
+.city-bar-feels {
+  font-size: 12px;
+  color: #777;
+}
+.city-bar-stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+.city-bar-stat {
+  display: flex;
+  flex-direction: column;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #f4f4f2;
+}
+.city-bar-stat-label {
+  font-size: 11px;
+  color: #777;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.city-bar-stat-value {
+  font-size: 15px;
+  font-weight: 700;
+}
+.city-bar-empty {
+  font-size: 14px;
+  color: #666;
+}
+@media (max-width: 600px) {
+  .city-bar-stats {
+    grid-template-columns: repeat(2, 1fr);
+  }
 }
